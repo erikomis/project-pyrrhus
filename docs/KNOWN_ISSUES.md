@@ -16,7 +16,7 @@ If something does not start, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md). If yo
   has not been played from start to finish, and the other missions have not been tried. Checkpoint saves are written
   in the first level. Loading a checkpoint back is not checked yet. Nor is loading a save copied over from RPCS3 (those
   are copied unchanged, with no promise that they load).
-- **Pre-release; native Windows play so far from player reports only.** The installer and portable zip are published as pre-releases on the
+- **Early and experimental; native Windows play so far from player reports only.** The installer and portable zip are on the
   [releases page](https://github.com/undecuple/project-pyrrhus/releases). On 2026-10-27 and again on 2026-10-28 (the last
   run) the installer ran in a Windows 10 virtual machine with no GPU. These all worked:
   - The silent install and the check of every installed file.
@@ -92,6 +92,12 @@ If something does not start, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md). If yo
 - **Laptops with two graphics chips:** the game now asks Windows for the high-performance GPU first and logs every
   adapter it found and the one it chose (#13). This is not yet confirmed on a hybrid laptop. If the game still runs on
   the integrated chip, set `kz2.exe` to High performance in Windows' graphics settings and tell us in #13.
+- **Internal resolution 2x is experimental and environment-only** (`RSX_INTERNAL_SCALE=2`, issue #55; unset or `1`
+  renders as before). There is no menu row, only 1x and 2x exist, and FSR 1 is switched off while it is on (the
+  UPSCALING row has no effect). The game itself still sees its own 1280x720: whatever it composes on the SPUs from a
+  surface copied back to memory (its post-processing chain) is at that resolution and expanded. Checked on native
+  Windows 11 only: scripted to the main menu and one hand-play session, with no artefacts seen; frame cost on the same
+  scene is not measured yet.
 
 ## Stability
 
@@ -128,7 +134,7 @@ If something does not start, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md). If yo
   - A pad whose gyro reaches Windows only through a DSU (cemuhook) server can tilt for real. Examples are DS4Windows, DualSenseX, a Steam Deck or a phone DSU app. Set `dsu_port = on` (port 26760) or the server's port in `gameplay.ini`.
   - DSU is off by default and talks only to 127.0.0.1. It was tested only against a fake server on the same computer, not a real one. The direction of the tilt is not yet checked; both directions are used.
   - Not yet played through a valve or charge in the game, nor a full play-through of the second mission.
-- **Keyboard and mouse:** the game can be played with a keyboard and mouse: the mouse looks and aims, and its buttons fire and zoom by default (`keybinds.ini`). Mouse look has only been checked in scripted test runs, not yet by hand, and it does not work in vehicles or on mounted guns yet.
+- **Keyboard and mouse:** the game can be played with a keyboard and mouse: the mouse looks and aims, and its buttons fire and zoom by default (`keybinds.ini`). Mouse look has only been checked in scripted test runs, not yet by hand. On the mounted guns and in the EXO it is new and not yet tried in the game (issue #124); other vehicles may still need a pad.
 
 ## Game data and version
 
@@ -150,7 +156,12 @@ If something does not start, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md). If yo
 - The build is heavy. Each lifted source chunk can need over 1 GB of memory to compile. The build takes roughly 18
   minutes with four jobs, and the installer's first-run build makes a `kz2.exe` of about 230 MB. At least 16 GB of RAM
   is advised (8 GB works with 2 jobs; see [requirements.md](requirements.md)).
-- Builds for macOS and native Windows are untested ([BUILDING.md](BUILDING.md)).
+- The native macOS developer build is experimental. On the one Mac it has run on (an Apple M4 Pro) it boots, plays the
+  movies, shows the menu and plays into the first mission, in the contributor's own scripted runs. There the SPU post
+  effects (depth of field, bloom, ILR/vignette, film grain) start off, because the SPU post chain reads inputs the Metal
+  renderer does not keep in guest memory yet, and the Metal depth-bounds and depth-clamp emulation is off by default
+  because menu text, in-game text and floor textures broke with it on. Physical controllers were not part of those runs.
+  The native Windows source-checkout build is untested ([BUILDING.md](BUILDING.md)).
 - Cross builds from a Linux host outside our Nix shell: the toolchain fixes (#34) are checked with a test project and our own build. They are not checked on a real Fedora, Debian or Arch host.
 - **Install folder.** From 0.1.8 the game reads your game folder where it is and writes its caches under the install
   folder's `vfs` folder. Nothing is linked, so any drive that can hold the install works. With a disc ISO, a FAT32

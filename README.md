@@ -9,7 +9,11 @@
 An unofficial fan port by static recompilation.</p>
 
 <p align="center">
-  <a href="https://github.com/undecuple/project-pyrrhus/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/undecuple/project-pyrrhus/ci.yml?label=CI&style=flat-square&labelColor=17130f"></a> <!-- version --><a href="https://github.com/undecuple/project-pyrrhus/releases/tag/v0.1.13"><img alt="pre-release 0.1.13" src="https://img.shields.io/badge/pre--release-0.1.13-b4500f?style=flat-square&labelColor=17130f"></a><!-- /version -->
+  <a href="https://recomplauncher.com/game/project-pyrrhus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/undecuple/project-pyrrhus/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/undecuple/project-pyrrhus/ci.yml?label=CI&style=flat-square&labelColor=17130f"></a> <!-- version --><a href="https://github.com/undecuple/project-pyrrhus/releases/tag/v0.1.14"><img alt="release 0.1.14" src="https://img.shields.io/badge/release-0.1.14-b4500f?style=flat-square&labelColor=17130f"></a><!-- /version -->
   <a href="https://github.com/undecuple/project-pyrrhus/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/undecuple/project-pyrrhus/total?style=flat-square&color=b4500f&labelColor=17130f"></a>
   <a href="https://github.com/undecuple/project-pyrrhus/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/undecuple/project-pyrrhus?style=flat-square&color=b4500f&labelColor=17130f"></a>
 </p>
@@ -50,7 +54,7 @@ updated when the project status, supported game version or target platforms chan
 
 ## Status
 
-**Status:** <!-- version -->[v0.1.13](https://github.com/undecuple/project-pyrrhus/releases/tag/v0.1.13)<!-- /version --> is a pre-release, partly playable. The intro movie plays, the menus run with sound, and the first level loads and can be played. Speed is below the PS3's 30 frames per second in our scripted runs. Direct3D 12 only.
+**Status:** <!-- version -->[v0.1.14](https://github.com/undecuple/project-pyrrhus/releases/tag/v0.1.14)<!-- /version --> is an early, experimental release, partly playable. The intro movie plays, the menus run with sound, and the first level loads and can be played. Speed is below the PS3's 30 frames per second in our scripted runs. Direct3D 12 only.
 
 | | | | |
 |---|---|---|---|
@@ -61,6 +65,7 @@ One row per setup. *Verified* means we ran it on that setup. *Implemented* means
 | Platform | How it runs | Renderer | State | Tested on |
 |---|---|---|---|---|
 | Windows 11 | native exe | Direct3D 12 | players report playing (issue #13); not run by us | a player's laptop: RTX 4070 Laptop GPU (21-28 fps in the first part of the first level, their report) |
+| macOS (Apple silicon, experimental developer build) | native ARM64 | Metal | the contributor's own runs reached the first mission (post effects off); not tested on any other Mac | Apple M4 Pro; [build instructions](docs/BUILDING.md#building-on-macos) |
 | Windows 10 | native exe, in a virtual machine | Direct3D 12 | installer, first-run build and uninstall verified; the game starts and stops at its graphics device (no GPU there) | 6 cores, 8 GB, no GPU, 2026-10-27 and 2026-10-28 |
 | Linux | the Windows exe under Proton | Direct3D 12 | verified: the first level loads and plays in our scripted runs, about 23 fps over one 330 s run (2026-10-22) and a median of 32.6 fps in short turn-and-walk windows (2026-10-29), against the PS3's 30; hand play is not measured | GE-Proton11-7, i7-12700KF, RTX 4060 |
 
@@ -86,7 +91,7 @@ Optional features, in the same three states (both new in 0.1.7):
 
 **Install:**
 
-1. Download `Project-Pyrrhus-setup.exe` (or the portable zip) from <!-- version -->[v0.1.13](https://github.com/undecuple/project-pyrrhus/releases/tag/v0.1.13)<!-- /version --> on the [releases page](https://github.com/undecuple/project-pyrrhus/releases). Every release is a pre-release for now. You should see the file in your Downloads folder.
+1. Download `Project-Pyrrhus-setup.exe` (or the portable zip, `Project-Pyrrhus-<version>-Windows-x64.zip`; up to v0.1.13 it was named `-portable.zip`) from <!-- version -->[v0.1.14](https://github.com/undecuple/project-pyrrhus/releases/tag/v0.1.14)<!-- /version --> on the [releases page](https://github.com/undecuple/project-pyrrhus/releases). Releases up to v0.1.13 were pre-releases; later ones are full releases, still early and experimental. You should see the file in your Downloads folder.
 2. Run it and point it at your disc dump, the 1.29 update and the decrypted EBOOT. If you play in RPCS3, "Use my RPCS3 install" finds all three. You should see the setup check your files and name anything wrong.
 3. Let it build. The first start translates and builds the game's code on your PC, which takes a while (about 18 minutes with four jobs). No game code, assets or keys are shipped or downloaded.
 4. Start the game from the launcher. You should see the intro movie, then the menus.
@@ -179,7 +184,7 @@ The port's own code, tools and documentation: [MIT](LICENSE). Third-party compon
 
 ## Related projects, credits and official channels
 
-**[Project Helghast](https://github.com/undecuple/project-helghast)**: Killzone 3 (PS3) ported to PC the same way. Project Pyrrhus uses its method and reuses its general runtime work (ps3recomp fixes, renderer, SPU job system), adapted to Killzone 2. Most patches in `port/patches/` come from there; the rest are Killzone 2's own. Its builds are pre-releases on its [releases page](https://github.com/undecuple/project-helghast/releases), as this project's are.
+**[Project Helghast](https://github.com/undecuple/project-helghast)**: Killzone 3 (PS3) ported to PC the same way. Project Pyrrhus uses its method and reuses its general runtime work (ps3recomp fixes, renderer, SPU job system), adapted to Killzone 2. Most patches in `port/patches/` come from there; the rest are Killzone 2's own. Its builds are on its [releases page](https://github.com/undecuple/project-helghast/releases).
 
 **[Project Vekta](https://github.com/gustavomorinaga/project-vekta)**: Killzone HD, the PS3 remaster of the first Killzone, ported to PC the same way by Gustavo Morinaga, with Windows and Linux [pre-releases](https://github.com/gustavomorinaga/project-vekta/releases). Its README has the current state.
 

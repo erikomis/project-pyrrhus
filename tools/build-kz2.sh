@@ -45,29 +45,54 @@ fi
 FFW="${KZ2_FFMPEG_WIN:-$MAINC/work/ffmpeg-win}"
 want_ff="${KZ2_FFMPEG_INCLUDE:-$FFW/include}"; no_ff=OFF
 [[ -f "$want_ff/libavcodec/avcodec.h" ]] || { echo "build-kz2: WARNING no FFmpeg headers at $want_ff: this developer build has black movies and silent AC3 (see tools/runtime/ffmpeg-lgpl-win.nix)" >&2; want_ff=""; no_ff=ON; }
-if [[ "$GO" != 1 && ! -f "$DIR/CMakeCache.txt" ]]; then
+# No cache yet: configured below (after the SPU lift check), in guards-only mode too. The remote build takes RECOMP_DIR
+# and SPU_DIR from this cache (without one it would guess port/kz2/spu and build an exe without SPU jobs), so the
+# script configures the build dir itself; cmake must be on PATH (the .#win shell). A failed configure removes the
+# cache it just made, so the next run configures again.
+had_cache=1; [[ -f "$DIR/CMakeCache.txt" ]] || had_cache=0
+# Lifted SPU images (tools/spu/lift_spu.sh): the cache must point at $OUT/spu/lift, a lift with spu_workloads.c and at
+# least one <image>/spu_recomp.c. An earlier change: an exe without them boots to black ("[spu_workload] ERROR ... no lifted
+# image ... DROPPED"); build-1 (2026-11-25): one froze in the menu. A second worktree gets them by linking
+# work/spu/lift to main's. KZ2_SPU=0 builds without them on purpose (port/kz2/spu, -DKZ2_ALLOW_NO_SPU=ON); a cache
+# with PORT_ENABLE_SPU=OFF is left as it is. Otherwise no lift is an error (CMake stops too).
+SPU_LIFT="$OUT/spu/lift"; want_spu=""; no_spu=OFF
+cfg_spu_on="$(sed -n 's/^PORT_ENABLE_SPU:[A-Z]*=//p' "$DIR/CMakeCache.txt" 2>/dev/null || true)"
+case "${cfg_spu_on^^}" in
+  OFF|0|NO|FALSE|N|IGNORE) ;;
+  *)
+    if [[ "${KZ2_SPU:-1}" == 0 ]]; then want_spu="$ROOT/port/kz2/spu"; no_spu=ON
+      echo "build-kz2: WARNING KZ2_SPU=0: this exe will not run the game's SPU jobs" >&2
+    elif [[ -f "$SPU_LIFT/spu_workloads.c" ]] && spu_imgs=("$SPU_LIFT"/*/spu_recomp.c) && [[ -f "${spu_imgs[0]}" ]]; then
+      # a glob, not compgen: the nix shells' non-interactive bash has no completion builtins
+      want_spu="$SPU_LIFT"
+    else
+      echo "build-kz2: no lifted SPU images at $SPU_LIFT (spu_workloads.c and <image>/spu_recomp.c): this exe would" \
+        "not run the game's SPU jobs; run tools/spu/lift_spu.sh, link work/spu/lift to main's, or KZ2_SPU=0 to mean it" >&2
+      exit 3
+    fi ;;
+esac
+SPU_ARGS=(); [[ -n "$want_spu" ]] && SPU_ARGS=(-DSPU_DIR="$want_spu" -DKZ2_ALLOW_NO_SPU="$no_spu")
+if [[ "$had_cache" == 0 ]]; then
+  command -v cmake >/dev/null || { echo "build-kz2: no $DIR/CMakeCache.txt and no cmake on PATH: run in the .#win shell" >&2; exit 3; }
+  mkdir -p "$DIR"
+  echo "build-kz2: no $DIR/CMakeCache.txt: configuring it (log $DIR.configure.log)" >&2
   cmake -S "$ROOT/port/kz2" -B "$DIR" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ROOT/port/cmake/mingw-w64.cmake" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPython3_EXECUTABLE="$(command -v python3)" \
-    -DKZ2_FFMPEG_INCLUDE_DIR="$want_ff" -DKZ2_ALLOW_NO_FFMPEG="$no_ff" \
+    -DKZ2_FFMPEG_INCLUDE_DIR="$want_ff" -DKZ2_ALLOW_NO_FFMPEG="$no_ff" "${SPU_ARGS[@]}" \
     -DPS3RECOMP_DIR="$PT" -DRECOMP_DIR="$OUT/recomp" >"$DIR.configure.log" 2>&1 \
-    || { tail -20 "$DIR.configure.log" >&2; exit 4; }
+    || { tail -20 "$DIR.configure.log" >&2
+         [[ -f "$DIR/CMakeCache.txt" ]] && { "$ROOT/tools/safe_rm.sh" "$DIR/CMakeCache.txt" >/dev/null 2>&1 \
+           || echo "build-kz2: remove $DIR/CMakeCache.txt by hand before the next run" >&2; }
+         exit 4; }
 fi
 # Re-configure when the patched toolkit changed: ps3recomp collects its sources with file(GLOB_RECURSE) without
 # CONFIGURE_DEPENDS, so a patch that adds a source file (6003's cellSpursLFQueue.c) is not linked from an old cache
 # (the link then fails with undefined _cellSpursLFQueuePushBody).
 pt_stamp="$(cat "$PT/.kz2-patchset" 2>/dev/null || true)"
 if [[ "$GO" != 1 && "$(cat "$DIR/.kz2-toolkit-stamp" 2>/dev/null || true)" != "$pt_stamp" ]]; then
-  cmake -S "$ROOT/port/kz2" -B "$DIR" -DKZ2_ALLOW_NO_FFMPEG="$no_ff" >>"$DIR.configure.log" 2>&1 || { tail -20 "$DIR.configure.log" >&2; exit 4; }
+  cmake -S "$ROOT/port/kz2" -B "$DIR" -DKZ2_ALLOW_NO_FFMPEG="$no_ff" "${SPU_ARGS[@]}" >>"$DIR.configure.log" 2>&1 || { tail -20 "$DIR.configure.log" >&2; exit 4; }
   echo "$pt_stamp" > "$DIR/.kz2-toolkit-stamp"
 fi
-# Lifted SPU images (tools/spu/lift_spu.sh): point the cache at $OUT/spu/lift when it has a registration TU
-# (the CMake default port/kz2/spu does not exist). KZ2_SPU=0 builds without them.
-SPU_LIFT="$OUT/spu/lift"
-if [[ "${KZ2_SPU:-1}" != 0 && -f "$SPU_LIFT/spu_workloads.c" ]]; then want_spu="$SPU_LIFT"; else want_spu="$ROOT/port/kz2/spu"; fi
-# an exe without the lifted SPU images boots to black ("[spu_workload] ERROR ... no lifted image ... DROPPED");
-# a second worktree gets them by linking work/spu/lift to main's. Say so instead of building it silently.
-[[ "$want_spu" == "$SPU_LIFT" || "${KZ2_SPU:-1}" == 0 ]] || echo "build-kz2: WARNING no lifted SPU images at $SPU_LIFT" \
-  "(no spu_workloads.c): this exe will not run the game's SPU jobs; link it to main's work/spu/lift, or KZ2_SPU=0 to mean it" >&2
 # a build dir configured against another toolkit tree (PS3RECOMP_DIR) builds that tree, whatever $PT's stamp
 # says (a second worktree's dir made with KZ2_OUT=work/runtime kept building the pre-bump toolkit). Refuse the mismatch.
 cfg_pt="$(sed -n 's/^PS3RECOMP_DIR:[A-Z]*=//p' "$DIR/CMakeCache.txt" 2>/dev/null || true)"
@@ -75,11 +100,18 @@ if [[ -n "$cfg_pt" && "$(realpath -m "$cfg_pt")" != "$(realpath -m "$PT")" && "$
   echo "build-kz2: $DIR is configured for the toolkit $cfg_pt, not $PT (KZ2_OUT=$OUT): use a new build dir or the" \
     "matching KZ2_OUT" >&2; exit 3
 fi
-if [[ "$GO" != 1 && "$(sed -n 's/^SPU_DIR:[A-Z]*=//p' "$DIR/CMakeCache.txt" 2>/dev/null)" != "$want_spu" ]]; then
-  cmake -S "$ROOT/port/kz2" -B "$DIR" -DSPU_DIR="$want_spu" -DKZ2_ALLOW_NO_FFMPEG="$no_ff" >>"$DIR.configure.log" 2>&1 || { tail -20 "$DIR.configure.log" >&2; exit 4; }
+cfg_spu="$(sed -n 's/^SPU_DIR:[A-Z]*=//p' "$DIR/CMakeCache.txt" 2>/dev/null || true)"
+if [[ -n "$want_spu" && "$GO" != 1 && "$cfg_spu" != "$want_spu" ]]; then
+  cmake -S "$ROOT/port/kz2" -B "$DIR" "${SPU_ARGS[@]}" -DKZ2_ALLOW_NO_FFMPEG="$no_ff" >>"$DIR.configure.log" 2>&1 || { tail -20 "$DIR.configure.log" >&2; exit 4; }
+fi
+# Guards only: nothing reconfigures the cache here, and the remote build ships its SPU_DIR: refuse a cache that does
+# not point at the expected lift (build-1).
+if [[ -n "$want_spu" && "$GO" == 1 && "$(realpath -m "${cfg_spu:-/nonexistent}")" != "$(realpath -m "$want_spu")" ]]; then
+  echo "build-kz2: $DIR is configured with SPU_DIR=${cfg_spu:-<none>}, not $want_spu: reconfigure it (this script" \
+    "without KZ2_BUILD_GUARDS_ONLY, or cmake -B $DIR -DSPU_DIR=$want_spu)" >&2; exit 3
 fi
 if [[ "$GO" != 1 && "$(sed -n 's/^KZ2_FFMPEG_INCLUDE_DIR:[A-Z]*=//p' "$DIR/CMakeCache.txt" 2>/dev/null)" != "$want_ff" ]]; then
-  cmake -S "$ROOT/port/kz2" -B "$DIR" -DKZ2_FFMPEG_INCLUDE_DIR="$want_ff" -DKZ2_ALLOW_NO_FFMPEG="$no_ff" >>"$DIR.configure.log" 2>&1 || { tail -20 "$DIR.configure.log" >&2; exit 4; }
+  cmake -S "$ROOT/port/kz2" -B "$DIR" -DKZ2_FFMPEG_INCLUDE_DIR="$want_ff" -DKZ2_ALLOW_NO_FFMPEG="$no_ff" "${SPU_ARGS[@]}" >>"$DIR.configure.log" 2>&1 || { tail -20 "$DIR.configure.log" >&2; exit 4; }
 fi
 # The lift must announce exactly the overrides of its EBOOT's list (a host override is compiled only when the lift
 # announced PPU_OVERRIDE_<addr>): port/kz2/ppu_overrides.txt for 1.29, ppu_overrides-101.txt for v1.01, by the ver=
@@ -99,6 +131,14 @@ if [[ "${KZ2_ALLOW_STALE_LIFT:-0}" != 1 && -f "$ann" ]] && grep -qE 'PPU_OVERRID
     || { echo "build-kz2: Lua unwind continuations are missing or stale: run tools/lift.sh" >&2; exit 3; }
 fi
 [[ "${KZ2_BUILD_GUARDS_ONLY:-0}" == 1 ]] && { echo "build-kz2: guards ok" >&2; exit 0; }
+# Optional local guard (since 2026-11-26): when tools/runtime/timed-window.sh is present (it is not part of the
+# public repository; skipped when not there) and reports a timed test window, a local build is refused
+# (exit 6). The script prints the window and who may build in it. Remote builds stop at the guards-only exit above, so
+# they are not held. KZ2_BUILD_IN_WINDOW=1 overrides.
+if [[ -f "$ROOT/tools/runtime/timed-window.sh" && "${KZ2_BUILD_IN_WINDOW:-0}" != 1 ]] \
+   && win="$(KZ2_LOCK_DIR="$LOCKS" bash "$ROOT/tools/runtime/timed-window.sh")"; then
+  echo "build-kz2: a KZ2 timed window is on ($win): not building (KZ2_BUILD_IN_WINDOW=1 overrides)" >&2; exit 6
+fi
 # Build slots across checkouts (tools/agents/slotlock.sh, private tooling): skipped when it is not there.
 SLOTS="${KZ2_BUILD_SLOTS:-1}"; [[ "$SLOTS" =~ ^[1-9][0-9]*$ ]] || SLOTS=1; SLOT=none; in_use=1
 if [[ -f "$ROOT/tools/agents/slotlock.sh" ]]; then

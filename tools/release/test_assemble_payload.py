@@ -76,6 +76,25 @@ def payload_path(src):
     return src
 
 
+SPU_SCRIPTS = ("tools/spu/lift_spu.py", "tools/spu/gen_spu_register.py", "tools/spu/kz2ver.py")   # shipped, run by spu_step
+SPU_DEV_ONLY = {"work", "Game"}   # developer defaults (work/bin, the dump); first run passes its own paths
+
+
+def spu_lift_reads():
+    """Issue #117 (0.1.13 shipped no re/spu/native_gates.tsv, KZ3 #65 the same): -> {repo-relative files} the shipped
+    SPU lift scripts read under their ROOT (os.path.join(ROOT, "re", "spu", "x.tsv") and the like)."""
+    lit = r'((?:"[^"]+",\s*)*"[^"]+")'
+    out = set()
+    for s in SPU_SCRIPTS:
+        with open(os.path.join(REAL_ROOT, *s.split("/")), encoding="utf-8") as f:
+            text = f.read()
+        for m in re.finditer(r'os\.path\.join\(ROOT, ' + lit + r'\)', text):
+            rel = "/".join(re.findall(r'"([^"]+)"', m.group(1)))
+            if rel.split("/")[0] not in SPU_DEV_ONLY:
+                out.add(rel)
+    return out
+
+
 def player_reads():
     """-> {repo-relative source or generated payload path} that the player's scripts read, found in their text."""
     import firstrun as fr
@@ -102,6 +121,7 @@ def player_reads():
             rel = "/".join(re.findall(r'"([^"]+)"', m.group(1)))
             if rel.split("/")[0] not in PLAYER_SIDE:
                 out.add(rel)
+    out |= spu_lift_reads()                                # issue #117: what the shipped SPU lift scripts read
     for v in fr.EBOOT_VERS.values():                       # the per-version PPU override tables (overrides_file)
         out.add("port/kz2/" + v["overrides"])
     for base, pat in fr.LIFT_INPUTS:                       # what the lift fingerprint and the lifts read
@@ -113,9 +133,14 @@ def player_reads():
     return out
 
 
+def fr_lift_inputs():
+    import firstrun as fr
+    return fr.LIFT_INPUTS
+
+
 def fake_repo(root):
     for rel in ("tools/release/firstrun.py", "tools/release/firstrun_check.py", "tools/release/version_check.py",
-                "tools/release/launch.py", "tools/release/install_ini.py", "tools/release/online_ini.py", "tools/release/online_dialog.py", "tools/release/lift_fixups.py", "tools/release/lua_unwind.py",
+                "tools/release/launch.py", "tools/release/support.py", "tools/release/install_ini.py", "tools/release/online_ini.py", "tools/release/online_dialog.py", "tools/release/lift_fixups.py", "tools/release/lua_unwind.py",
                 "tools/release/eboot_sha256.json", "tools/release/psarc_sha256.json", "tools/release/test_firstrun.py", "tools/release/spu_step.py",
                 "tools/release/iso9660.py",
                 "tools/release/rpcs3_locate.py", "tools/release/rpcs3_import.py",
@@ -124,7 +149,7 @@ def fake_repo(root):
                 "port/kz2/CMakeLists.txt", "port/kz2/main.cpp", "port/kz2/ppu_overrides.txt", "port/kz2/test_x.c",
                 "port/kz2/__pycache__/x.pyc", "port/cmake/mingw-w64.cmake", "port/cmake/notes.txt",
                 "port/patches-notes.txt",
-                "public/LICENSE", "public/README.md", "public/NOTICE.md", "installer/run.cmd",
+                "public/LICENSE", "public/README.md", "public/NOTICE.md", "installer/run.cmd", "installer/recomplauncher.json",
                 "work/ps3recomp-patched/LICENSE", "work/ps3recomp-patched/CMakeLists.txt",
                 "work/ps3recomp-patched/.kz2-patchset", "work/ps3recomp-patched/tools/ppu_lifter.py",
                 "work/ps3recomp-patched/runtime/a.c", "work/ps3recomp-patched/tests/sync/CMakeLists.txt",
@@ -137,6 +162,7 @@ def fake_repo(root):
     put(root, "work/ps3recomp-patched/.kz2-patchset", "abc123-def\n")
     put(root, "re/wws_jobs_v129.tsv", CENSUS.format(129))
     put(root, "re/wws_jobs_v101.tsv", CENSUS.format(101))
+    put(root, "re/spu/native_gates.tsv", "# image\taddr\tslot\tjob\nimg\t0x100\t3\tAnim.Skinning\n")
     put(root, "tools/lift.sh", 'CODE_END="${KZ2_CODE_END:-0xbba45c}"\nTOC="${KZ2_TOC:-0xeb2958}"\n')
     # the pipeline template: pso_template.py's header (magic, version, rec_size, key version, flags, count) + 2 records
     put(root, "installer/pso-template.bin", PSO_HDR.pack(0x54505A4B, 1, 16, 1, 8, 2) + bytes(range(16)) + bytes(range(16, 32)))
@@ -166,6 +192,8 @@ def fake_repo(root):
     lgpl = "GNU LESSER GENERAL PUBLIC LICENSE Version 2.1\n"
     put(root, "public/licenses/LGPL-2.1.txt", lgpl)
     put(root, "public/licenses/FidelityFX-FSR1-LICENSE.txt", "MIT, AMD\n")
+    put(root, "public/licenses/jsp-vs-ex-LICENSE.txt", "MIT License, Tsamiuy, undecuple\n")
+    put(root, "public/licenses/project-vekta-LICENSE.txt", "MIT License, Gustavo Morinaga\n")
     put(root, "public/licenses/FidelityFX-FSR1-Drobot-2014-MIT.txt", "MIT, Drobot\n")
     put(root, "work/ps3recomp-patched/third_party/at3_standalone/COPYING.LGPLv2.1", lgpl)
     put(root, "work/ffmpeg-win/bin/avcodec-63.dll", fake_dll(3 << 20))
@@ -233,22 +261,22 @@ def main():
         want = {"kz2-setup/release/firstrun.py", "kz2-setup/release/firstrun_check.py",
                 "kz2-setup/release/version_check.py", "kz2-setup/release/eboot_sha256.json",
                 "kz2-setup/release/psarc_sha256.json", "kz2-setup/release/iso9660.py",
-                "kz2-setup/release/launch.py", "kz2-setup/release/install_ini.py", "kz2-setup/release/online_ini.py", "kz2-setup/release/online_dialog.py", "kz2-setup/release/lift_fixups.py", "kz2-setup/release/lua_unwind.py", "kz2-setup/eboot_ver.txt",
+                "kz2-setup/release/launch.py", "kz2-setup/release/support.py", "kz2-setup/release/install_ini.py", "kz2-setup/release/online_ini.py", "kz2-setup/release/online_dialog.py", "kz2-setup/release/lift_fixups.py", "kz2-setup/release/lua_unwind.py", "kz2-setup/eboot_ver.txt",
                 "kz2-setup/release/spu_step.py", "kz2-setup/release/rpcs3_locate.py",
                 "kz2-setup/release/rpcs3_import.py", "kz2-setup/spu/lift_spu.py", "kz2-setup/spu/gen_spu_register.py",
                 "kz2-setup/spu/kz2ver.py", "re/wws_jobs_v129.tsv", "re/wws_jobs_v101.tsv",
-                "port/kz2/CMakeLists.txt", "port/kz2/main.cpp", "port/kz2/ppu_overrides.txt",
+                "re/spu/native_gates.tsv", "port/kz2/CMakeLists.txt", "port/kz2/main.cpp", "port/kz2/ppu_overrides.txt",
                 "port/kz2/app.rc", "port/kz2/kz2.ico", "port/cmake/mingw-w64.cmake", "pso-template.bin",
                 "ps3recomp/LICENSE", "ps3recomp/CMakeLists.txt", "ps3recomp/.kz2-patchset",
                 "ps3recomp/tools/ppu_lifter.py", "ps3recomp/runtime/a.c", "ps3recomp/tests/sync/CMakeLists.txt",
                 "ps3recomp/third_party/at3_standalone/COPYING.LGPLv2.1", "licenses/LICENSE.txt",
                 "licenses/ps3recomp-LICENSE.txt", "licenses/at3_standalone-COPYING.LGPLv2.1.txt",
-                "README.md", "NOTICE.md", "run.cmd", "manifest.json", "VERSION.txt",
+                "README.md", "NOTICE.md", "run.cmd", "manifest.json", "VERSION.txt", "recomplauncher.json",
                 "fonts/Rajdhani-Medium.ttf", "fonts/Rajdhani-Bold.ttf", "fonts/OFL.txt", "licenses/Rajdhani-OFL.txt",
                 "fonts/NotoSans-Regular.ttf", "licenses/NotoSans-OFL.txt",
                 "fonts/NotoSansCJK-Regular.ttc", "licenses/NotoSansCJK-OFL.txt",
                 "runtime/SDL3.dll", "licenses/SDL3-LICENSE.txt",
-                "runtime/avcodec-63.dll", "runtime/avutil-61.dll", "licenses/LGPL-2.1.txt",
+                "runtime/avcodec-63.dll", "runtime/avutil-61.dll", "licenses/LGPL-2.1.txt", "licenses/jsp-vs-ex-LICENSE.txt", "licenses/project-vekta-LICENSE.txt",
                 "licenses/FidelityFX-FSR1-LICENSE.txt", "licenses/FidelityFX-FSR1-Drobot-2014-MIT.txt",
                 "licenses/FFmpeg-COPYING.LGPLv2.1.txt", "licenses/FFmpeg-SOURCE.txt", "licenses/FFmpeg-LICENSE-build.txt"}
         want |= {"ffmpeg/include/" + rel for rel in FF_HEADERS}   # issue #16: the headers ship (*.h only)
@@ -343,6 +371,27 @@ def main():
                "tools/release/version_check.py", "tools/release/lift_fixups.py", "port/kz2/ppu_overrides.txt",
                "port/kz2/ppu_overrides-101.txt", "kz2-setup/eboot_ver.txt"} <= reads,
               "player_reads finds the sibling files, imports (in turn), tables and generated files", sorted(reads))
+        spu = spu_lift_reads()
+        check("re/spu/native_gates.tsv" in spu and "re/spu/native_gates.tsv" in reads,
+              "issue #117: the SPU lift's gate table is among the files the player's end reads", sorted(spu))
+        import fnmatch
+        unhashed = sorted(r for r in spu if not any(b == "root" and fnmatch.fnmatch(r, p) for b, p in fr_lift_inputs()))
+        check(not unhashed, "issue #117: every file the SPU lift reads is a lift input (a change re-lifts installs)",
+              f"not in firstrun.LIFT_INPUTS: {unhashed}")
+        sys.path.insert(0, os.path.join(REAL_ROOT, "tools", "spu"))
+        import lift_spu
+        real_root = lift_spu.ROOT
+        try:
+            lift_spu.ROOT = os.path.join(tmp, "no-gates")
+            try:
+                lift_spu.gate_cont_seeds("img")
+                refused = ""
+            except SystemExit as e:
+                refused = str(e)
+            check("native gate table missing" in refused,
+                  "issue #117: the SPU lift stops on a missing gate table instead of lifting with no gate", refused)
+        finally:
+            lift_spu.ROOT = real_root
         full = os.path.join(tmp, "repo-full")
         shutil.copytree(repo, full, symlinks=True)
         for src in sorted(reads - GENERATED - set(NOT_SHIPPED)):
@@ -364,6 +413,11 @@ def main():
             rc, txt = run(["--repo", full, "--out", os.path.join(tmp, "pl-drop"), "--version", "0.1.0"])
             check(rc == 0 and "tools/release/psarc_sha256.json" in missing_from(os.path.join(tmp, "pl-drop")),
                   "negative control: a payload without psarc_sha256.json fails the completeness check", txt[-300:])
+            ap.RULES[:] = [r for r in saved if r[0] != "re/spu/native_gates.tsv"]
+            rc, txt = run(["--repo", full, "--out", os.path.join(tmp, "pl-nogates"), "--version", "0.1.0"])
+            check(rc == 0 and "re/spu/native_gates.tsv" in missing_from(os.path.join(tmp, "pl-nogates")),
+                  "negative control (issue #117): a payload without re/spu/native_gates.tsv fails the completeness check",
+                  txt[-300:])
         finally:
             ap.RULES[:] = saved
 
